@@ -28,18 +28,27 @@ runs:
   steps:
     - name: MySQL Diff
       shell: bash
+      env:
+        DB_USER: ${{ inputs.username }}
+        DB_HOST: ${{ inputs.hostname }}
+        DB_PASSWORD: ${{ inputs.password }}
+        DB_NAME: ${{ inputs.database }}
+        DUMP_FILE: ${{ inputs.file }}
       run: |
-        user=${{ inputs.username }};
-        host=${{ inputs.hostname }};
-        pwd=${{ inputs.password }};
-        db=${{ inputs.database }};
+        # A line break in these values would add arbitrary options to the client config.
+        case "$DB_USER$DB_HOST$DB_PASSWORD$DB_NAME" in
+          *$'\n'*|*$'\r'*)
+            echo >&2 "hostname, username, password and database must not contain line breaks"
+            exit 1
+            ;;
+        esac
         echo "Connecting to DB"
-        mysqldump --defaults-extra-file=<(printf '[client]\nuser = %s\npassword = %s\nhost = %s' $user $pwd $host) -d --skip-add-drop-table --set-gtid-purged=OFF --skip-add-drop-database $db | sed -e 's/AUTO_INCREMENT=[[:digit:]]* //' | sed -e 's/Host: .*  //' | sed -e 's/-- Dump completed on .*//' > ${{ inputs.file }}
+        mysqldump --defaults-extra-file=<(printf '[client]\nuser = %s\npassword = %s\nhost = %s\n' "$DB_USER" "$DB_PASSWORD" "$DB_HOST") -d --skip-add-drop-table --set-gtid-purged=OFF --skip-add-drop-database -- "$DB_NAME" | sed -e 's/AUTO_INCREMENT=[[:digit:]]* //' | sed -e 's/Host: .*  //' | sed -e 's/-- Dump completed on .*//' > "$DUMP_FILE"
         if [[ $? -ne 0 ]]; then
             echo >&2 "SQL error"
             exit 1
         fi
-        echo "${{ inputs.file }} created"
+        printf '%s created\n' "$DUMP_FILE"
         echo "Completed"
 
   
