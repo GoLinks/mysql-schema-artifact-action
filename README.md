@@ -10,7 +10,11 @@ inputs:
   password: The password to connect to the database
   database: The name of the database to dump
   file: The name of the file that will be dumped, and used as the artifact.
+  ssl-ca: Path to the PEM CA bundle that signed the database server's TLS certificate.
 ```
+
+The connection uses `--ssl-mode=VERIFY_IDENTITY`: the server must offer TLS, its certificate must chain to `ssl-ca`,
+and the certificate must name `hostname`. `ssl-ca` may only be omitted when `hostname` is `localhost`, `127.0.0.1` or `::1`.
 
 ## Example
 
@@ -61,6 +65,7 @@ jobs:
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           database: ${{ secrets.DATABASE }}
+          ssl-ca: ./db-ca.pem  # CA that signed the database server's certificate
       - uses: actions/upload-artifact@v2
         with:
           name: db.sql
