@@ -23,18 +23,40 @@ inputs:
     description: 'The name of the first SQL Dump file'
     default: 'db.sql'
     required: true
+  ssl-ca:
+    description: 'Path to a PEM CA bundle that signed the server TLS certificate. Required unless hostname is localhost, 127.0.0.1 or ::1'
+    required: false
+    default: ''
 runs:
   using: "composite"
   steps:
     - name: MySQL Diff
       shell: bash
       run: |
+        set -o pipefail
         user=${{ inputs.username }};
         host=${{ inputs.hostname }};
         pwd=${{ inputs.password }};
         db=${{ inputs.database }};
+        ca='${{ inputs.ssl-ca }}';
+        ssl_args=()
+        if [[ -n "$ca" ]]; then
+            if [[ ! -r "$ca" ]]; then
+                echo >&2 "ssl-ca file '$ca' is not readable"
+                exit 1
+            fi
+            ssl_args=(--ssl-mode=VERIFY_IDENTITY "--ssl-ca=$ca")
+        else
+            case "$host" in
+                localhost|127.0.0.1|::1) ;;
+                *)
+                    echo >&2 "ssl-ca is required to verify the TLS certificate of '$host'"
+                    exit 1
+                    ;;
+            esac
+        fi
         echo "Connecting to DB"
-        mysqldump --defaults-extra-file=<(printf '[client]\nuser = %s\npassword = %s\nhost = %s' $user $pwd $host) -d --skip-add-drop-table --set-gtid-purged=OFF --skip-add-drop-database $db | sed -e 's/AUTO_INCREMENT=[[:digit:]]* //' | sed -e 's/Host: .*  //' | sed -e 's/-- Dump completed on .*//' > ${{ inputs.file }}
+        mysqldump --defaults-extra-file=<(printf '[client]\nuser = %s\npassword = %s\nhost = %s' $user $pwd $host) "${ssl_args[@]}" -d --skip-add-drop-table --set-gtid-purged=OFF --skip-add-drop-database $db | sed -e 's/AUTO_INCREMENT=[[:digit:]]* //' | sed -e 's/Host: .*  //' | sed -e 's/-- Dump completed on .*//' > ${{ inputs.file }}
         if [[ $? -ne 0 ]]; then
             echo >&2 "SQL error"
             exit 1
